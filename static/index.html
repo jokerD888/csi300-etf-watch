@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ETF 份额(规模)监控系统 · 沪深300ETF八罗汉</title>
+<script src="/static/chart.umd.min.js"></script>
+<style>
+  :root, [data-theme="light"]{
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1f2933; --sub:#647084;
+    --line:#e6eaf0; --up:#e03131; --down:#2f9e44; --accent:#2563eb;
+    --warn:#f08c00; --shadow:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04);
+    --chart-grid:rgba(100,112,132,.12); --chart-text:#495057;
+    --modal-overlay:rgba(15,23,42,.45);
+    --toast-bg:#1f2933; --hover-bg:#f0f4ff; --hover-border:#c7d6ff;
+    --table-head-bg:#f8fafc; --table-hover:#f6f9ff;
+    --note-bg:#fff; --input-bg:#fff; --btn-bg:#fff;
+    --tag-up-bg:#ffe3e3; --tag-down-bg:#d3f9d8; --tag-neu-bg:#e9ecef; --tag-warn-bg:#fff3bf;
+  }
+  [data-theme="dark"]{
+    --bg:#111827; --card:#1e2433; --ink:#e8ecf1; --sub:#94a3b8;
+    --line:#2d3748; --up:#ef4444; --down:#22c55e; --accent:#60a5fa;
+    --warn:#fbbf24; --shadow:0 1px 4px rgba(0,0,0,.35),0 1px 2px rgba(0,0,0,.25);
+    --chart-grid:rgba(148,163,184,.14); --chart-text:#cbd5e1;
+    --modal-overlay:rgba(0,0,0,.65);
+    --toast-bg:#374151; --hover-bg:#1e293b; --hover-border:#334155;
+    --table-head-bg:#1e2433; --table-hover:#1e293b;
+    --note-bg:#1e2433; --input-bg:#1a202c; --btn-bg:#1e293b;
+    --tag-up-bg:rgba(239,68,68,.18); --tag-down-bg:rgba(34,197,94,.18);
+    --tag-neu-bg:rgba(148,163,184,.18); --tag-warn-bg:rgba(251,191,36,.18);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;transition:background .25s,color .25s}
+  .wrap{max-width:1280px;margin:0 auto;padding:18px 20px 60px}
+  header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .title h1{margin:0;font-size:22px;letter-spacing:.5px}
+  .title p{margin:3px 0 0;color:var(--sub);font-size:13px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button,.btn{cursor:pointer;border:1px solid var(--line);background:var(--btn-bg);color:var(--ink);
+    padding:8px 13px;border-radius:8px;font-size:13px;transition:.15s;font-weight:500}
+  button:hover{background:var(--hover-bg);border-color:var(--hover-border)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.primary:hover{opacity:.92}
+  button.ghost{background:transparent}
+  button.icon-btn{padding:7px 10px;font-size:15px;line-height:1}
+  input,select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink)}
+  .meta{color:var(--sub);font-size:12px;margin:2px 0 14px}
+  .grid{display:grid;gap:14px}
+  .cards{grid-template-columns:repeat(4,1fr)}
+  @media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.cards{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 15px;box-shadow:var(--shadow)}
+  .card .k{color:var(--sub);font-size:12.5px;margin-bottom:6px}
+  .card .v{font-size:24px;font-weight:700;letter-spacing:.3px}
+  .card .d{font-size:12px;color:var(--sub);margin-top:6px;min-height:16px}
+  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
+  .tag.up{background:var(--tag-up-bg);color:var(--up)}
+  .tag.down{background:var(--tag-down-bg);color:var(--down)}
+  .tag.neu{background:var(--tag-neu-bg);color:#495057}
+  [data-theme="dark"] .tag.neu{color:#cbd5e1}
+  .tag.warn{background:var(--tag-warn-bg);color:var(--warn)}
+  .charts{grid-template-columns:1fr 1fr;margin-top:14px}
+  @media(max-width:900px){.charts{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+  .panel h3{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+  .panel h3 small{color:var(--sub);font-weight:400;font-size:12px}
+  .chart-box{position:relative;height:300px}
+  .section{margin-top:16px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+  thead th{background:var(--table-head-bg);color:var(--sub);font-weight:600;position:sticky;top:0}
+  tbody tr:hover{background:var(--table-hover)}
+  .up{color:var(--up)} .down{color:var(--down)}
+  .tbl-scroll{max-height:440px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:5px;vertical-align:middle}
+  .dot.div{background:var(--up)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:6px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .modal-bg{position:fixed;inset:0;background:var(--modal-overlay);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .modal-bg.show{display:flex}
+  .modal{background:var(--card);border-radius:14px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .modal h2{margin:0 0 14px;font-size:18px}
+  .field{margin-bottom:11px}
+  .field label{display:block;font-size:12.5px;color:var(--sub);margin-bottom:4px}
+  .field input{width:100%}
+  .etf-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+  .note{background:var(--note-bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
+  .note h3{margin:0 0 10px;font-size:16px}
+  .note table th,.note table td{text-align:left;border-bottom:1px solid var(--line);padding:6px 8px;white-space:normal}
+  .note table th{background:var(--table-head-bg)}
+  .small{font-size:12px;color:var(--sub)}
+  .pill{font-size:11px;background:#eef2ff;color:#3b5bdb;padding:2px 7px;border-radius:6px;margin-left:6px}
+  [data-theme="dark"] .pill{background:rgba(96,165,250,.15);color:#93c5fd}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--toast-bg);color:#fff;
+    padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;transition:.25s;z-index:99;pointer-events:none}
+  #toast.show{opacity:.96}
+  .loading{display:inline-block;width:13px;height:13px;border:2px solid #c7d6ff;border-top-color:var(--accent);
+    border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* ETF 勾选面板 */
+  .etf-checks{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 0 0;padding:8px 10px;background:var(--bg);border-radius:8px;border:1px solid var(--line)}
+  .etf-checks label{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;cursor:pointer;color:var(--sub);user-select:none}
+  .etf-checks input[type=checkbox]{accent-color:var(--accent)}
+  .etf-checks .cb-all{font-weight:600;color:var(--ink)}
+
+  /* 暗色模式下 Chart.js canvas 背景 */
+  [data-theme="dark"] canvas{filter:brightness(.95) contrast(1.02)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title">
+      <h1>ETF 份额(规模)监控系统 <span class="pill">沪深300ETF · 八罗汉</span></h1>
+      <p>数据来源：上海证券交易所官网「基金数据 → 基金规模 → ETF规模」+ 沪深300指数(新浪)</p>
+    </div>
+    <div class="toolbar">
+      <button class="primary" id="btnRefresh">↻ 刷新最新一日</button>
+      <input id="monthsInput" type="number" min="1" max="12" value="6" style="width:62px" title="回填月数"/>
+      <button id="btnBackfill">⤓ 回填历史</button>
+      <button id="btnExport">⬇ 导出CSV</button>
+      <button id="btnImport">⬆ 导入CSV</button>
+      <input type="file" id="fileInput" accept=".csv" style="display:none"/>
+      <button class="ghost" id="btnManual">＋ 手动录入</button>
+      <button class="ghost" id="btnCodes">⚙ 清单设置</button>
+      <button class="ghost icon-btn" id="btnTheme" title="切换暗/亮模式">🌙</button>
+    </div>
+  </header>
+
+  <div class="meta" id="meta">尚未加载数据。点击「回填历史」开始抓取（首次建议 6 个月）。<span id="dataStatus" style="margin-left:10px;opacity:.8"></span></div>
+
+  <div class="grid cards" id="signalCards"></div>
+
+  <div class="grid charts">
+    <div class="panel">
+      <h3>八只ETF总规模走势 <small>单位：亿元（红点标注背离日）</small></h3>
+      <div class="chart-box"><canvas id="chartTotal"></canvas></div>
+      <div class="legend">
+        <span><i style="background:#2563eb"></i>总规模(亿元)</span>
+        <span><i style="background:#e03131;border-radius:50%"></i>背离日(指数跌·规模增)</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>指数 vs 总规模（背离可视化） <small>左轴指数 / 右轴总规模</small></h3>
+      <div class="chart-box"><canvas id="chartDivergence"></canvas></div>
+      <div class="legend">
+        <span><i style="background:#868e96"></i>沪深300指数</span>
+        <span><i style="background:#2563eb"></i>八只总规模</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 各ETF分离图表 -->
+  <div class="section panel">
+    <h3>各ETF 规模走势（可勾选叠加 / 单独查看） <small>勾选要显示的 ETF；全部勾选 = 合并对比，单选 = 单独追踪</small></h3>
+    <div class="etf-checks" id="etfChecks">
+      <!-- JS 动态生成 -->
+    </div>
+    <div class="chart-box" style="height:340px"><canvas id="chartIndividual"></canvas></div>
+  </div>
+
+  <div class="section">
+    <div class="panel" style="padding:14px 16px">
+      <h3 style="margin-bottom:0">每日数据明细 <small>合计 = 八只规模之和；日变动 = 较前一日合计</small></h3>
+    </div>
+    <div class="tbl-scroll" style="margin-top:10px">
+      <table id="dataTable">
+        <thead id="tblHead"></thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section note">
+    <h3>📌 知识小结（来自笔记）</h3>
+    <table>
+      <thead><tr><th>知识点</th><th>核心内容</th><th>操作建议</th><th>关键指标</th></tr></thead>
+      <tbody>
+        <tr><td>沪深300指数投资</td><td>被动投资首选标的，适合技术分析能力较弱的投资者</td><td>直接购买沪深300指数基金</td><td>基金规模变化</td></tr>
+        <tr><td>数据跟踪方法</td><td>通过交易所公开数据监控 ETF 份额(规模)变化</td><td>制作表格和趋势图表进行长期跟踪</td><td>510300 / 510310 份额变动</td></tr>
+        <tr><td>主力资金动向</td><td>国家队和大机构持仓变化反映市场意志</td><td>监控 8 只主要 ETF 的合计份额变化</td><td>份额增减趋势</td></tr>
+        <tr><td>市场背离信号</td><td>指数下跌但 ETF 份额激增时出现的投资机会</td><td>左侧交易策略实施时机判断</td><td>价量背离程度</td></tr>
+        <tr><td>数据获取渠道</td><td>上海证券交易所公开数据源</td><td>使用爬虫/接口获取历史数据</td><td>时间跨度(1月/1年)</td></tr>
+      </tbody>
+    </table>
+    <p class="small" style="margin-top:12px">
+      <b>信号规则：</b>
+      ① <b>加仓信号</b>——八只总规模持续增加（≥1个月且≥3个月均上行）→ 国家队增持，可跟随建仓；
+      ② <b>减仓信号</b>——总规模持续减少 → 机构减持，警惕风险；
+      ③ <b>背离信号</b>——沪深300指数下跌而总规模增加 → 左侧买入良机；
+      ④ 趋势验证需观察至少 1–3 个月，避免单日波动误判。
+      <br><span class="small">注：上证所官方「ETF规模」口径为<b>基金规模(亿元)</b>；对净值长期稳定的宽基ETF，规模趋势≈份额趋势，等价于笔记中的「总份额」监控逻辑。</span>
+    </p>
+  </div>
+</div>
+
+<!-- 手动录入 / 清单设置 弹窗 -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal" id="modalBox"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = s=>document.querySelector(s);
+const fmt = (n,d=2)=> n==null||isNaN(n) ? "—" : Number(n).toLocaleString("zh-CN",{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtInt = n=> n==null||isNaN(n) ? "—" : Math.round(n).toLocaleString("zh-CN");
+let STATE = {codes:[], records:{}, names:{}};
+let charts = {};
+// ETF 勾选状态：code -> bool（默认全选）
+let etfVisible = {};
+
+/* ---------- 暗色模式 ---------- */
+(function(){
+  const saved = localStorage.getItem("etf_theme");
+  if(saved==="dark"){ document.documentElement.setAttribute("data-theme","dark"); }
+})();
+function toggleTheme(){
+  const cur = document.documentElement.getAttribute("data-theme");
+  const nxt = cur==="dark"?"light":"dark";
+  document.documentElement.setAttribute("data-theme", nxt);
+  localStorage.setItem("etf_theme", nxt);
+  $("#btnTheme").textContent = nxt==="dark"?"☀️":"🌙";
+  // 重绘图表以适配新主题
+  if(Object.keys(charts).length) renderAll();
+}
+$("#btnTheme").onclick=toggleTheme;
+// 初始化按钮图标
+if(document.documentElement.getAttribute("data-theme")==="dark") $("#btnTheme").textContent="☀️";
+
+function toast(msg, ok=true){
+  const t=$("#toast"); t.textContent=msg; t.style.background = ok? "#1f2933":"#c92a2a";
+  t.classList.add("show"); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove("show"),2600);
+}
+async function api(url, opts){
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(()=>({ok:false,error:"响应解析失败"}));
+  if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
+  return j;
+}
+function setLoading(btn, on, txt){
+  if(on){ btn.dataset.t=btn.innerHTML; btn.innerHTML='<span class="loading"></span>'+(txt||"处理中…"); btn.disabled=true; }
+  else { btn.innerHTML=btn.dataset.t||txt; btn.disabled=false; }
+}
+
+/* ---------- 信号计算 ---------- */
+function buildSeries(codes, records){
+  const dates = Object.keys(records).filter(d=>{
+    const r=records[d]; return codes.some(c=>r[c]!=null);
+  }).sort();
+  const totals=[], idxs=[];
+  dates.forEach(d=>{
+    const r=records[d];
+    let s=0,has=false; codes.forEach(c=>{ if(r[c]!=null){s+=r[c];has=true;} });
+    totals.push(has?s:null);
+    idxs.push(r.index!=null?r.index:null);
+  });
+  return {dates, totals, idxs};
+}
+function computeSignals(codes, records){
+  const {dates, totals, idxs} = buildSeries(codes, records);
+  const n=dates.length;
+  if(n===0) return {empty:true};
+  const last=n-1;
+  const dTot=totals.map((v,i)=> i===0||v==null||totals[i-1]==null?null:v-totals[i-1]);
+  const dIdx=idxs.map((v,i)=> i===0||v==null||idxs[i-1]==null?null:v-idxs[i-1]);
+  const div=dTot.map((v,i)=> (v!=null&&dIdx[i]!=null&&dIdx[i]<0&&v>0));
+  const i1=Math.max(0,last-20), i3=Math.max(0,last-60);
+  const tL=totals[last], t1=totals[i1], t3=totals[i3];
+  let trend="neu";
+  if(tL>t1 && tL>t3) trend="up";
+  else if(tL<t1 && tL<t3) trend="down";
+  let upS=0,downS=0;
+  for(let i=last;i>0;i--){ if(dTot[i]>0) upS++; else break; }
+  for(let i=last;i>0;i--){ if(dTot[i]<0) downS++; else break; }
+  let divCount=0; for(let i=Math.max(1,last-19);i<=last;i++) if(div[i]) divCount++;
+  // 今日各ETF增减
+  const perEtoday={};
+  let upN=0,downN=0;
+  codes.forEach(c=>{
+    const arr=dates.map(d=>records[d][c]).filter(x=>x!=null);
+    if(arr.length>=2){ const d=arr[arr.length-1]-arr[arr.length-2]; perEtoday[c]=d; if(d>0)upN++; else if(d<0)downN++; }
+  });
+  const totalChg = dTot[last];
+  return {dates,totals,idxs,dTot,dIdx,div,last,trend,upS,downS,divCount,upN,downN,totalChg,tL,t1,t3,perEtoday};
+}
+
+/* ---------- 渲染 ---------- */
+function renderMeta(d){
+  const {dates} = buildSeries(STATE.codes, STATE.records);
+  if(!dates.length){ $("#meta").textContent="暂无数据。点击「回填历史」开始抓取（首次建议 6 个月）。"; return; }
+  $("#meta").innerHTML = `数据更新：${STATE.updated||"—"} ｜ 交易日覆盖：<b>${dates[0]} ~ ${dates[dates.length-1]}</b>（共 ${dates.length} 日）｜ 监控标的：${STATE.codes.length} 只沪深300ETF`;
+}
+
+function renderCards(S){
+  const el=$("#signalCards"); el.innerHTML="";
+  if(S.empty){ el.innerHTML='<div class="card"><div class="k">提示</div><div class="v" style="font-size:16px">暂无数据</div><div class="d">点击「回填历史」抓取</div></div>'; return; }
+  const trendMap={up:["up","加仓信号","总规模持续上行，国家队增持"],down:["down","减仓信号","总规模持续下行，机构减持"],neu:["neu","震荡中性","总规模未形成单边趋势"]};
+  const [tc,tt,td]=trendMap[S.trend];
+  const streak=Math.max(S.upS,S.downS);
+  const recentUp=S.upS>=S.downS;
+  let rCls, rTxt, rNote;
+  if(recentUp){ rTxt=`连续增持 ${S.upS} 日`; rCls=(S.trend==="up")?"up":(S.trend==="down"?"warn":"up"); rNote=(S.trend==="down")?"短期反弹，主趋势仍向下":"近期资金回流"; }
+  else { rTxt=`连续减持 ${S.downS} 日`; rCls=(S.trend==="down")?"down":(S.trend==="up"?"warn":"down"); rNote=(S.trend==="up")?"短期回调，主趋势仍向上":"近期资金流出"; }
+  const cards=[
+    {k:"总规模趋势信号(1-3月)", v:`<span class="tag ${tc}">${tt}</span>`, d:td},
+    {k:"最新一日合计变动", v:`<span class="${S.totalChg>=0?'up':'down'}">${S.totalChg>=0?'+':''}${fmt(S.totalChg,1)} 亿</span>`, d:`${S.upN} 只增 / ${S.downN} 只减`},
+    {k:"背离信号(近20日)", v:`<span class="tag ${S.divCount>0?'warn':'neu'}">${S.divCount} 次</span>`, d:"指数跌 + 规模增 → 左侧买点"},
+    {k:"近期连续动向", v:`<span class="${rCls}">${streak} 日</span>`, d:rTxt+" · "+rNote}
+  ];
+  cards.forEach(c=>{
+    const d=document.createElement("div"); d.className="card";
+    d.innerHTML=`<div class="k">${c.k}</div><div class="v">${c.v}</div><div class="d">${c.d}</div>`;
+    el.appendChild(d);
+  });
+}
+
+function destroyCharts(){
+  Object.values(charts).forEach(c=>{ try{ c&&c.destroy(); }catch(_){} });
+  charts={};
+  document.querySelectorAll("canvas").forEach(cv=>{
+    const inst = Chart.getChart && Chart.getChart(cv);
+    if(inst){ try{ inst.destroy(); }catch(_){} }
+  });
+}
+let _renderTimer=null;
+function renderAll(){
+  clearTimeout(_renderTimer);
+  _renderTimer=setTimeout(()=>{
+    const S=computeSignals(STATE.codes, STATE.records);
+    renderMeta(); renderCards(S); renderCharts(S); renderTable(S); renderEtfChecks();
+  }, 50);
+}
+
+function getChartColors(isDark){
+  // 根据当前主题返回 Chart.js 颜色配置
+  const gridColor = isDark ? "rgba(148,163,184,.14)" : "rgba(100,112,132,.12)";
+  const textColor = isDark ? "#cbd5e1" : "#495057";
+  const zeroLineColor = isDark ? "rgba(148,163,184,.25)" : "rgba(100,112,132,.2)";
+  return { gridColor, textColor, zeroLineColor };
+}
+
+function makeScaleOpts(isDark){
+  const c = getChartColors(isDark);
+  return {
+    ticks:{ color:c.textColor, maxTicksLimit:10 },
+    grid:{ color:c.gridColor, drawBorder:false },
+    border:{ display:false }
+  };
+}
+
+function renderCharts(S){
+  destroyCharts();
+  if(S.empty) return;
+  const isDark = document.documentElement.getAttribute("data-theme")==="dark";
+  const dates=S.dates;
+
+  // ===== 图1: 总规模折线 + 背离点 =====
+  const pt=dates.map((d,i)=> S.div[i]?{x:d,y:S.totals[i]}:null).filter(Boolean);
+  charts.total=new Chart($("#chartTotal"),{
+    type:"line",
+    data:{labels:dates,datasets:[
+      {label:"八只总规模(亿元)",data:S.totals,borderColor:"#2563eb",backgroundColor:"rgba(37,99,235,.08)",
+       fill:true,tension:.25,pointRadius:0,borderWidth:2},
+      {label:"背离日",data:pt,backgroundColor:"#e03131",borderColor:"#e03131",pointRadius:4,showLine:false}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>`总规模 ${fmt(c.parsed.y,1)} 亿`}}},
+      scales:{x:makeScaleOpts(isDark),y:{...makeScaleOpts(isDark),ticks:{...makeScaleOpts(isDark).ticks,callback:v=>fmt(v,0)}}}}
+  });
+
+  // ===== 图2: 指数 vs 总规模 双轴 =====
+  charts.div=new Chart($("#chartDivergence"),{
+    type:"line",
+    data:{labels:dates,datasets:[
+      {label:"沪深300指数",data:S.idxs,yAxisID:"y",borderColor:isDark?"#94a3b8":"#868e96",backgroundColor:"transparent",tension:.25,pointRadius:0,borderWidth:2},
+      {label:"八只总规模",data:S.totals,yAxisID:"y1",borderColor:"#2563eb",backgroundColor:"rgba(37,99,235,.06)",fill:true,tension:.25,pointRadius:0,borderWidth:2}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},
+      plugins:{legend:{position:"top"}},
+      scales:{
+        x:makeScaleOpts(isDark),
+        y:{position:"left",title:{display:true,text:"指数",color:getChartColors(isDark).textColor}, ...makeScaleOpts(isDark)},
+        y1:{position:"right",title:{display:true,text:"规模(亿)",color:getChartColors(isDark).textColor},
+             ...makeScaleOpts(isDark), grid:{drawOnChartArea:false}}}}
+  });
+
+  // ===== 图3: 各ETF分离折线（可勾选） =====
+  const palette=["#2563eb","#e8590c","#2f9e44","#9c36b5","#1098ad","#f08c00","#d6336c","#495057"];
+  const ds=STATE.codes.map((c,i)=>({
+    label:(STATE.names[c]||c)+" "+c,
+    data:dates.map(d=> STATE.records[d][c]!=null?STATE.records[d][c]:null),
+    borderColor:palette[i%palette.length],backgroundColor:"transparent",
+    tension:.25,pointRadius:0,borderWidth:1.8,
+    hidden: !etfVisible[c]
+  }));
+  charts.individual=new Chart($("#chartIndividual"),{
+    type:"line",
+    data:{labels:dates, datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,
+      interaction:{mode:"index",intersect:false},
+      plugins:{legend:{display:true, position:"top", labels:{usePointStyle:true,boxWidth:8, padding:14, font:{size:11}, color:getChartColors(isDark).textColor}}},
+      scales:{
+        x:makeScaleOpts(isDark),
+        y:{...makeScaleOpts(isDark),ticks:{...makeScaleOpts(isDark).ticks,callback:v=>fmt(v,1)}}}}
+  });
+}
+
+/* ---------- ETF 勾选控制 ---------- */
+function initEtfVisible(){
+  const prev = JSON.parse(localStorage.getItem("etf_visible")||"{}");
+  STATE.codes.forEach(c=>{
+    etfVisible[c]=prev.hasOwnProperty(c)?!!prev[c]:true;
+  });
+}
+function saveEtfVisible(){ localStorage.setItem("etf_visible",JSON.stringify(etfVisible)); }
+
+function renderEtfChecks(){
+  const box=$("#etfChecks"); if(!box) return;
+  const allOn = STATE.codes.every(c=>etfVisible[c]);
+  let html=`<label class="cb-all"><input type="checkbox" id="cbAll" ${allOn?"checked":""}> 全部</label>`;
+  const palette=["#2563eb","#e8590c","#2f9e44","#9c36b5","#1098ad","#f08c00","#d6336c","#495057"];
+  STATE.codes.forEach((c,i)=>{
+    const dot=`<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${palette[i%palette.length]};vertical-align:-1px;margin-right:2px"></span>`;
+    html += `<label><input type="checkbox" data-code="${c}" ${etfVisible[c]?"checked":""}>${dot}${STATE.names[c]||c}</label>`;
+  });
+  box.innerHTML=html;
+  // 绑事件
+  $("#cbAll").onchange=function(){
+    const v=this.checked;
+    STATE.codes.forEach(c=>{ etfVisible[c]=v; saveEtfVisible(); });
+    renderAll();
+  };
+  box.querySelectorAll('input[data-code]').forEach(cb=>{
+    cb.onchange=function(){
+      etfVisible[this.dataset.code]=this.checked;
+      saveEtfVisible();
+      renderAll();
+    };
+  });
+}
+
+function renderTable(S){
+  const head=$("#tblHead"), body=$("#tblBody");
+  head.innerHTML=""; body.innerHTML="";
+  const hr=document.createElement("tr");
+  hr.innerHTML=`<th>日期</th>${STATE.codes.map(c=>`<th>${STATE.names[c]||c}<br><span class="small">${c}</span></th>`).join("")}<th>合计</th><th>指数</th><th>合计日变动</th><th>信号</th>`;
+  head.appendChild(hr);
+  const rows=S.dates.slice().reverse();
+  rows.forEach((d,i)=>{
+    const r=STATE.records[d];
+    const tot=S.totals[S.dates.indexOf(d)];
+    const dch=S.dTot[S.dates.indexOf(d)];
+    const sig=S.div[S.dates.indexOf(d)]?'<span class="dot div" title="背离"></span>':"";
+    let cells=`<td>${d}</td>`;
+    STATE.codes.forEach(c=>{
+      const v=r[c]; const cls=v==null?"":(i>0&&S.dates.indexOf(d)>0?( (r[c]-(STATE.records[S.dates[S.dates.indexOf(d)-1]][c]||r[c]))>=0?"up":"down"):"");
+      cells+=`<td class="${cls}">${v==null?"—":fmt(v,1)}</td>`;
+    });
+    cells+=`<td><b>${tot==null?"—":fmt(tot,1)}</b></td>`;
+    cells+=`<td>${r.index==null?"—":fmt(r.index,1)}</td>`;
+    cells+=`<td class="${dch==null?'':(dch>=0?'up':'down')}">${dch==null?"—":(dch>=0?"+":"")+fmt(dch,1)}</td>`;
+    cells+=`<td>${sig}</td>`;
+    const tr=document.createElement("tr"); tr.innerHTML=cells; body.appendChild(tr);
+  });
+}
+
+/* ---------- 数据加载 ---------- */
+function applyData(d, fromBoot){
+  STATE.codes=d.codes.map(c=>c.code);
+  STATE.names=Object.fromEntries(d.codes.map(c=>[c.code,c.name]));
+  STATE.records=d.records||{};
+  STATE.updated=d.updated_at||null;
+  // 初始化勾选状态（新代码首次出现时默认选中）
+  let changed=false;
+  STATE.codes.forEach(c=>{
+    if(!etfVisible.hasOwnProperty(c)){ etfVisible[c]=true; changed=true; }
+  });
+  if(changed) saveEtfVisible();
+  renderAll();
+  const el=$("#dataStatus");
+  if(el) el.textContent = "数据：" + (d.last_trade_date||"—") + (fromBoot?"（内置快照）":"（实时）");
+}
+async function loadData(){
+  // 1) 优先使用内联快照
+  if(window.__BOOT__ && window.__BOOT__.records && Object.keys(window.__BOOT__.records).length){
+    initEtfVisible();
+    applyData(window.__BOOT__, true);
+  }else{
+    initEtfVisible();
+  }
+  // 2) 后台拉取最新
+  try{
+    const d=await api("/api/data");
+    applyData(d, false);
+  }catch(e){
+    if(!window.__BOOT__ || !Object.keys(window.__BOOT__.records||{}).length){
+      toast("加载失败："+e.message,false);
+    }
+  }
+}
+
+/* ---------- 操作 ---------- */
+$("#btnRefresh").onclick=async()=>{
+  const b=$("#btnRefresh"); setLoading(b,true,"刷新中");
+  try{ await api("/api/refresh"); toast("已刷新最新一日 ✓"); await loadData(); }
+  catch(e){ toast("刷新失败："+e.message,false); } finally{ setLoading(b,false); }
+};
+$("#btnBackfill").onclick=async()=>{
+  const m=parseInt($("#monthsInput").value)||6;
+  const b=$("#btnBackfill"); setLoading(b,true,`回填${m}月`);
+  try{ const r=await api(`/api/backfill?months=${m}`); toast(`回填完成：${r.dates} 个交易日 ✓`); await loadData(); }
+  catch(e){ toast("回填失败："+e.message,false); } finally{ setLoading(b,false); }
+};
+$("#btnExport").onclick=()=>{ window.location.href="/api/export"; };
+$("#btnImport").onclick=()=>$("#fileInput").click();
+$("#fileInput").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const text=await f.text();
+  const lines=text.trim().split(/\r?\n/); const hdr=lines[0].split(",");
+  const recs={};
+  for(let i=1;i<lines.length;i++){
+    const p=lines[i].split(","); if(p.length<3) continue;
+    const date=p[0].trim(); if(!date) continue;
+    const r=recs[date]={};
+    STATE.codes.forEach((c,ci)=>{ const v=parseFloat(p[ci+1]); if(!isNaN(v)) r[c]=v; });
+    const iv=parseFloat(p[p.length-1]); if(!isNaN(iv)) r.index=iv;
+  }
+  try{ await api("/api/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({records:recs})}); toast("导入成功 ✓"); await loadData(); }
+  catch(err){ toast("导入失败："+err.message,false); }
+  e.target.value="";
+};
+
+/* 手动录入弹窗 */
+$("#btnManual").onclick=()=>{
+  const box=$("#modalBox");
+  let html=`<h2>手动录入一日数据</h2>
+    <div class="field"><label>交易日（YYYY-MM-DD）</label><input id="mDate" placeholder="如 2026-07-20"></div>
+    <div class="field"><label>沪深300指数收盘</label><input id="mIdx" type="number" step="0.01" placeholder="可选"></div>
+    <div class="field"><label>各ETF基金规模（亿元）</label><div class="etf-grid">`;
+  STATE.codes.forEach(c=>{ html+=`<div><label>${STATE.names[c]||c} <span class="small">${c}</span></label><input id="m_${c}" type="number" step="0.0001" placeholder="规模(亿)"></div>`; });
+  html+=`</div></div><div style="margin-top:8px"><button class="primary" id="mSave">保存</button> <button class="ghost" id="mClose">取消</button></div>`;
+  box.innerHTML=html; $("#modalBg").classList.add("show");
+  $("#mClose").onclick=()=>$("#modalBg").classList.remove("show");
+  $("#mSave").onclick=async()=>{
+    const date=$("#mDate").value.trim(); if(!date){toast("请填写日期",false);return;}
+    const scales={}; STATE.codes.forEach(c=>{ const v=parseFloat($("#m_"+c).value); if(!isNaN(v)) scales[c]=v; });
+    const iv=parseFloat($("#mIdx").value);
+    try{ await api("/api/manual",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({date,scales,index:isNaN(iv)?null:iv})});
+      toast("已保存 ✓"); $("#modalBg").classList.remove("show"); await loadData(); }
+    catch(err){ toast("保存失败："+err.message,false); }
+  };
+};
+
+/* 清单设置弹窗 */
+$("#btnCodes").onclick=async()=>{
+  const box=$("#modalBox");
+  const d=await api("/api/data");
+  box.innerHTML=`<h2>监控清单设置</h2>
+    <div class="field"><label>沪深300ETF 代码（逗号分隔，建议 8 只）</label>
+      <input id="cCodes" value="${STATE.codes.join(",")}"></div>
+    <div class="field"><label>默认回填月数</label><input id="cMonths" type="number" min="1" max="12" value="6" style="width:80px"></div>
+    <div class="small">修改后点击「保存并重抓」，将按新清单回填历史。</div>
+    <div style="margin-top:8px"><button class="primary" id="cSave">保存并重抓</button> <button class="ghost" id="cClose">取消</button></div>`;
+  $("#modalBg").classList.add("show");
+  $("#cClose").onclick=()=>$("#modalBg").classList.remove("show");
+  $("#cSave").onclick=async()=>{
+    const codes=$("#cCodes").value.split(/[,\s]+/).filter(Boolean);
+    const months=parseInt($("#cMonths").value)||6;
+    if(codes.length===0){toast("至少填写一只",false);return;}
+    try{
+      await api("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({codes,months})});
+      const r=await api(`/api/backfill?months=${months}&codes=${encodeURIComponent(codes.join(","))}`);
+      toast(`清单已更新，回填 ${r.dates} 日 ✓`); $("#modalBg").classList.remove("show"); await loadData();
+    }catch(err){ toast("失败："+err.message,false); }
+  };
+};
+$("#modalBg").onclick = e=>{ if(e.target.id==="modalBg") $("#modalBg").classList.remove("show"); };
+
+loadData();
+</script>
+</body>
+</html>
